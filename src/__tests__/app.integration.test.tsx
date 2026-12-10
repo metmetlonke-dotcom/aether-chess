@@ -62,8 +62,33 @@ describe('App End-to-End Integration', () => {
     expect(screen.getByRole('button', { name: /Export PGN/i })).toBeInTheDocument();
 
     // Ensure no game history or PGN was persisted to localStorage
-    const rawSettings = localStorage.getItem('aether_chess_ui_preferences_v1') || '';
+    const rawSettings = localStorage.getItem('aether_chess_ui_preferences_v2') || '';
     expect(rawSettings).not.toContain('Qh4#');
     expect(localStorage.length).toBeLessThanOrEqual(1);
+  });
+
+  it('starts games without move-hint arrows and toggles Fullscreen Focus Mode cleanly', () => {
+    localStorage.clear();
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Local Analysis Board/i }));
+
+    // Top navigation and side panel are visible initially, no best-move arrow marker exists
+    expect(screen.getByText(/AETHER CHESS/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stockfish 19 WASM/i)).toBeInTheDocument();
+    expect(document.querySelector('#sf-arrow-head')).toBeNull();
+
+    // Enter Fullscreen Focus Mode
+    fireEvent.click(screen.getByRole('button', { name: /Fullscreen Board/i }));
+
+    // Top bar and bottom/side panel disappear; only board + player bars + exit fullscreen remain
+    expect(screen.queryByText(/AETHER CHESS/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stockfish 19 WASM/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exit Fullscreen/i })).toBeInTheDocument();
+
+    // Exit Fullscreen restores navigation and side panel
+    fireEvent.click(screen.getByRole('button', { name: /Exit Fullscreen/i }));
+    expect(screen.getByText(/AETHER CHESS/i)).toBeInTheDocument();
+    expect(screen.getByText(/Stockfish 19 WASM/i)).toBeInTheDocument();
   });
 });

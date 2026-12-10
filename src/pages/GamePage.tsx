@@ -8,8 +8,12 @@ import {
   Flag,
   Handshake,
   LogOut,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   RotateCcw,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import { ChessBoard } from '../components/ChessBoard';
@@ -57,6 +61,7 @@ interface GamePageProps {
   isAnalyzing: boolean;
   effectTrigger: BoardEffectTrigger | null;
   settings: UserSettings;
+  isFullscreen: boolean;
   onMove: (from: string, to: string, promotion?: PieceType) => boolean;
   onOfferDraw: () => void;
   onRespondDraw: (accept: boolean) => void;
@@ -67,6 +72,8 @@ interface GamePageProps {
   onOpenReview: () => void;
   onSendChat: (text: string) => void;
   onToggleEngine: () => void;
+  onToggleFullscreen: () => void;
+  onToggleSound: () => void;
   onReconnect: () => void;
 }
 
@@ -91,6 +98,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   isAnalyzing,
   effectTrigger,
   settings,
+  isFullscreen,
   onMove,
   onOfferDraw,
   onRespondDraw,
@@ -101,6 +109,8 @@ export const GamePage: React.FC<GamePageProps> = ({
   onOpenReview,
   onSendChat,
   onToggleEngine,
+  onToggleFullscreen,
+  onToggleSound,
   onReconnect,
 }) => {
   const [inspectPly, setInspectPly] = useState<number | null>(null);
@@ -172,6 +182,132 @@ export const GamePage: React.FC<GamePageProps> = ({
     return `${result.winner === 'w' ? 'White' : 'Black'} Wins • ${result.reason.replace(/-/g, ' ')}`;
   }, [result]);
 
+  const bestMoveHint =
+    mode === 'local' &&
+    settings.engineEnabled &&
+    settings.showBestMoveArrow &&
+    !isInspectingHistory &&
+    !result
+      ? evalScore?.bestMoveUci ?? null
+      : null;
+
+  if (isFullscreen) {
+    return (
+      <main className="relative z-10 flex h-dvh w-screen flex-col items-center justify-center gap-2 overflow-hidden px-2 py-2">
+        {/* Minimal floating exit fullscreen & sound bar */}
+        <div className="fixed right-3 top-3 z-40 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/70 bg-slate-950/75 text-slate-300 backdrop-blur-md transition hover:border-emerald-400/50 hover:text-white"
+            aria-label={settings.soundEnabled ? 'Mute sound' : 'Enable sound'}
+            title={settings.soundEnabled ? 'Sound ON' : 'Sound OFF'}
+          >
+            {settings.soundEnabled ? (
+              <Volume2 className="h-4 w-4 text-cyan-300" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-slate-500" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-slate-950/80 px-3 text-xs font-semibold text-emerald-200 backdrop-blur-md transition hover:border-cyan-400/60 hover:text-white"
+            aria-label="Exit Fullscreen"
+          >
+            <Minimize2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Exit Fullscreen</span>
+          </button>
+        </div>
+
+        {/* Compact Incoming Draw Offer in Fullscreen */}
+        {incomingDraw && (
+          <div className="glass-panel-accent fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-2 text-xs">
+            <span className="font-semibold text-cyan-100">Opponent offers a draw</span>
+            <button
+              type="button"
+              onClick={() => onRespondDraw(true)}
+              className="rounded-lg bg-emerald-500 px-3 py-1 font-semibold text-slate-950"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              onClick={() => onRespondDraw(false)}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-slate-200"
+            >
+              Decline
+            </button>
+          </div>
+        )}
+
+        {/* Compact Match Complete Banner in Fullscreen */}
+        {result && (
+          <div className="glass-panel-accent fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2.5 rounded-xl px-4 py-2.5 text-xs">
+            <span className="font-semibold capitalize text-white">{resultHeadline}</span>
+            <button
+              type="button"
+              onClick={onOpenReview}
+              className="rounded-lg bg-gradient-to-r from-emerald-500 to-cyan-500 px-3 py-1 font-semibold text-slate-950"
+            >
+              Review
+            </button>
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-slate-200"
+            >
+              Show Controls
+            </button>
+          </div>
+        )}
+
+        <PlayerBar
+          label={topColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
+          color={topColor}
+          clockMs={topColor === 'w' ? whiteMs : blackMs}
+          isActiveTurn={activeColor === topColor}
+          isGameEnded={Boolean(result)}
+          capturedPieces={topColor === 'w' ? capturedByWhite : capturedByBlack}
+          materialAdvantage={topColor === 'w' ? whiteAdvantage : -whiteAdvantage}
+          pieceStyle={settings.pieceStyle}
+          connectionState={mode === 'online' ? connectionState : undefined}
+          rttMs={mode === 'online' ? rttMs : undefined}
+          isOpponent={mode === 'online'}
+          fullscreen
+        />
+
+        <ChessBoard
+          fen={displayedFen}
+          orientation={orientation}
+          interactive={canPlayOnBoard}
+          playerColor={mode === 'local' ? 'both' : playerColor}
+          lastMove={lastMove}
+          bestMoveHint={bestMoveHint}
+          fullscreen
+          settings={settings}
+          effectTrigger={effectTrigger}
+          onMove={(from, to, promo) => {
+            setInspectPly(null);
+            return onMove(from, to, promo);
+          }}
+        />
+
+        <PlayerBar
+          label={bottomColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
+          color={bottomColor}
+          clockMs={bottomColor === 'w' ? whiteMs : blackMs}
+          isActiveTurn={activeColor === bottomColor}
+          isGameEnded={Boolean(result)}
+          capturedPieces={bottomColor === 'w' ? capturedByWhite : capturedByBlack}
+          materialAdvantage={bottomColor === 'w' ? whiteAdvantage : -whiteAdvantage}
+          pieceStyle={settings.pieceStyle}
+          fullscreen
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-3 py-4 sm:px-4 sm:py-6">
       {/* Reconnection Banner */}
@@ -205,6 +341,21 @@ export const GamePage: React.FC<GamePageProps> = ({
 
         {/* Center Focus: Opponent Bar + Chessboard + Player Bar */}
         <div className="flex flex-col items-center gap-2.5">
+          <div className="mx-auto flex w-full max-w-[min(88vw,560px)] items-center justify-between gap-2 sm:max-w-[min(74vh,590px)]">
+            <span className="truncate text-[11px] font-medium text-slate-400">
+              {mode === 'online' ? `Online Match • ${roomCode ?? ''}` : 'Local Match'}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-950/40 px-2.5 py-1 text-xs font-semibold text-emerald-200 transition hover:border-cyan-400/50 hover:text-white"
+              aria-label="Fullscreen Board"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>Fullscreen</span>
+            </button>
+          </div>
+
           <PlayerBar
             label={topColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
             color={topColor}
@@ -225,7 +376,7 @@ export const GamePage: React.FC<GamePageProps> = ({
             interactive={canPlayOnBoard}
             playerColor={mode === 'local' ? 'both' : playerColor}
             lastMove={lastMove}
-            bestMoveHint={!isInspectingHistory && !result ? evalScore?.bestMoveUci : null}
+            bestMoveHint={bestMoveHint}
             settings={settings}
             effectTrigger={effectTrigger}
             onMove={(from, to, promo) => {

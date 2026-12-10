@@ -53,6 +53,7 @@ export interface UserSettings {
   animationSpeed: AnimationSpeed;
   soundEnabled: boolean;
   engineEnabled: boolean;
+  showBestMoveArrow: boolean;
   engineDepth: number;
   customTurnServer: string;
   customTurnUsername: string;

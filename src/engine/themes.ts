@@ -169,14 +169,15 @@ export const DEFAULT_SETTINGS: UserSettings = {
   captureEffect: 'particles',
   animationSpeed: 'normal',
   soundEnabled: true,
-  engineEnabled: true,
+  engineEnabled: false,
+  showBestMoveArrow: false,
   engineDepth: 14,
   customTurnServer: '',
   customTurnUsername: '',
   customTurnCredential: '',
 };
 
-export const SETTINGS_STORAGE_KEY = 'aether_chess_ui_preferences_v1';
+export const SETTINGS_STORAGE_KEY = 'aether_chess_ui_preferences_v2';
 
 export function loadSavedSettings(): UserSettings {
   try {

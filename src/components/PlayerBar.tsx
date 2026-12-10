@@ -16,6 +16,7 @@ interface PlayerBarProps {
   connectionState?: ConnectionState;
   rttMs?: number | null;
   isOpponent?: boolean;
+  fullscreen?: boolean;
 }
 
 export const PlayerBar: React.FC<PlayerBarProps> = ({
@@ -30,6 +31,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   connectionState,
   rttMs,
   isOpponent = false,
+  fullscreen = false,
 }) => {
   const lowTime = clockMs <= 20_000 && clockMs > 0;
   const expired = clockMs <= 0;
@@ -37,7 +39,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-[min(86vw,560px)] sm:max-w-[min(74vh,590px)] items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition-all duration-200 ${
+      className={`mx-auto flex w-full items-center justify-between gap-3 rounded-xl px-3.5 transition-all duration-200 ${
+        fullscreen
+          ? 'max-w-[min(96vw,74dvh)] py-1.5 sm:max-w-[min(80dvh,90vw)]'
+          : 'max-w-[min(88vw,560px)] py-2.5 sm:max-w-[min(74vh,590px)]'
+      } ${
         isActiveTurn && !isGameEnded
           ? 'glass-panel-accent border-emerald-400/40'
           : 'glass-panel opacity-90'

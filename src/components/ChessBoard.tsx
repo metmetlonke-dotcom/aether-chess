@@ -18,6 +18,7 @@ interface ChessBoardProps {
   playerColor: PieceColor | 'both';
   lastMove?: { from: string; to: string } | null;
   bestMoveHint?: string | null;
+  fullscreen?: boolean;
   settings: UserSettings;
   effectTrigger: BoardEffectTrigger | null;
   onMove: (from: string, to: string, promotion?: PieceType) => boolean;
@@ -45,6 +46,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   playerColor,
   lastMove,
   bestMoveHint,
+  fullscreen = false,
   settings,
   effectTrigger,
   onMove,
@@ -227,7 +229,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const displayCols = orientation === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
 
   const hintArrow = useMemo(() => {
-    if (!bestMoveHint || bestMoveHint.length < 4 || !settings.engineEnabled) return null;
+    if (
+      !bestMoveHint ||
+      bestMoveHint.length < 4 ||
+      !settings.engineEnabled ||
+      !settings.showBestMoveArrow
+    ) {
+      return null;
+    }
     const fromSq = bestMoveHint.slice(0, 2);
     const toSq = bestMoveHint.slice(2, 4);
     const toCenter = (sq: string) => {
@@ -238,10 +247,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       return { x: col * 12.5 + 6.25, y: row * 12.5 + 6.25 };
     };
     return { from: toCenter(fromSq), to: toCenter(toSq) };
-  }, [bestMoveHint, orientation, settings.engineEnabled]);
+  }, [bestMoveHint, orientation, settings.engineEnabled, settings.showBestMoveArrow]);
 
   return (
-    <div className="relative mx-auto w-full max-w-[min(86vw,560px)] sm:max-w-[min(74vh,590px)] select-none">
+    <div
+      className={`relative mx-auto w-full select-none ${
+        fullscreen
+          ? 'max-w-[min(96vw,74dvh)] sm:max-w-[min(80dvh,90vw)]'
+          : 'max-w-[min(88vw,560px)] sm:max-w-[min(74vh,590px)]'
+      }`}
+    >
       {/* Subtle outer cinematic rim glow */}
       <div
         className="relative aspect-square w-full overflow-hidden rounded-xl p-[2px] transition-all duration-300"

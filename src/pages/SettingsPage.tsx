@@ -272,6 +272,23 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {settings.engineEnabled ? 'ON' : 'OFF'}
               </button>
             </div>
+            <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div>
+                <div className="text-xs text-slate-200">Best Move Arrow</div>
+                <div className="text-[10px] text-slate-400">Local analysis board only</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => update('showBestMoveArrow', !settings.showBestMoveArrow)}
+                className={`rounded-lg px-3 py-1 text-xs font-bold ${
+                  settings.showBestMoveArrow
+                    ? 'bg-cyan-500 text-slate-950'
+                    : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {settings.showBestMoveArrow ? 'ON' : 'OFF'}
+              </button>
+            </div>
             <div className="space-y-1">
               <div className="flex justify-between text-xs text-slate-300">
                 <span>Search Depth</span>

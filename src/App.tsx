@@ -112,6 +112,8 @@ export function App() {
   const [evalScore, setEvalScore] = useState<EvalScore | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [effectTrigger, setEffectTrigger] = useState<BoardEffectTrigger | null>(null);
+  const [isFocusFullscreen, setIsFocusFullscreen] = useState(false);
+  const hadNativeFullscreenRef = useRef(false);
 
   // Authoritative refs for async callbacks (WebRTC / timers)
   const rtcRef = useRef<WebRTCManager | null>(null);
@@ -191,6 +193,63 @@ export function App() {
     soundManager.setEnabled(settings.soundEnabled);
     saveSettings(settings);
   }, [settings]);
+
+  // Sync browser native fullscreen (hides URL bar / OS chrome) with Focus Fullscreen mode
+  useEffect(() => {
+    const onFsChange = () => {
+      const fsActive = Boolean(
+        document.fullscreenElement ||
+          (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement
+      );
+      if (fsActive) {
+        hadNativeFullscreenRef.current = true;
+      } else if (hadNativeFullscreenRef.current) {
+        hadNativeFullscreenRef.current = false;
+        setIsFocusFullscreen(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  const exitFullscreenCleanly = useCallback(() => {
+    setIsFocusFullscreen(false);
+    hadNativeFullscreenRef.current = false;
+    const fsEl =
+      document.fullscreenElement ||
+      (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement;
+    if (fsEl) {
+      const exitFn =
+        document.exitFullscreen ||
+        (document as unknown as { webkitExitFullscreen?: () => Promise<void> })
+          .webkitExitFullscreen;
+      void exitFn?.call(document)?.catch?.(() => {});
+    }
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (isFocusFullscreen) {
+      exitFullscreenCleanly();
+      return;
+    }
+    setIsFocusFullscreen(true);
+    const rootEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+    try {
+      if (rootEl.requestFullscreen) {
+        void rootEl.requestFullscreen().catch(() => {});
+      } else if (rootEl.webkitRequestFullscreen) {
+        void rootEl.webkitRequestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Fallback to in-app CSS fullscreen when browser blocks Fullscreen API
+    }
+  }, [isFocusFullscreen, exitFullscreenCleanly]);
 
   // Stockfish live evaluation for current FEN
   useEffect(() => {
@@ -896,6 +955,8 @@ export function App() {
     route === 'game' || (mode === 'online' && roomCode && connectionState === 'connected')
   );
 
+  const inGameFullscreen = route === 'game' && isFocusFullscreen;
+
   return (
     <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-[#04060a] text-slate-100">
       <AmbientBackground
@@ -903,19 +964,23 @@ export function App() {
         intensity={settings.effectsIntensity}
       />
 
-      <Navigation
-        currentRoute={route}
-        roomCode={roomCode}
-        inActiveMatch={route === 'game' || route === 'review'}
-        onNavigate={(next) => {
-          if (next === 'settings') {
-            setReturnRouteBeforeSettings(route);
-            setRoute('settings');
-          } else {
-            setRoute(next);
-          }
-        }}
-      />
+      {!inGameFullscreen && (
+        <Navigation
+          currentRoute={route}
+          roomCode={roomCode}
+          inActiveMatch={route === 'game' || route === 'review'}
+          onNavigate={(next) => {
+            if (next === 'settings') {
+              exitFullscreenCleanly();
+              setReturnRouteBeforeSettings(route);
+              setRoute('settings');
+            } else {
+              if (next !== 'game') exitFullscreenCleanly();
+              setRoute(next);
+            }
+          }}
+        />
+      )}
 
       {route === 'home' && (
         <HomePage
@@ -980,17 +1045,28 @@ export function App() {
           isAnalyzing={effectiveIsAnalyzing}
           effectTrigger={effectTrigger}
           settings={settings}
+          isFullscreen={isFocusFullscreen}
           onMove={handleLocalOrOnlineMove}
           onOfferDraw={handleOfferDraw}
           onRespondDraw={handleRespondDraw}
           onResign={handleResign}
           onRequestRematch={handleRequestRematch}
           onAcceptRematch={handleAcceptRematch}
-          onLeaveRoom={handleLeaveOrCancel}
-          onOpenReview={() => setRoute('review')}
+          onLeaveRoom={() => {
+            exitFullscreenCleanly();
+            handleLeaveOrCancel();
+          }}
+          onOpenReview={() => {
+            exitFullscreenCleanly();
+            setRoute('review');
+          }}
           onSendChat={handleSendChat}
           onToggleEngine={() =>
             setSettings((prev) => ({ ...prev, engineEnabled: !prev.engineEnabled }))
+          }
+          onToggleFullscreen={handleToggleFullscreen}
+          onToggleSound={() =>
+            setSettings((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
           }
           onReconnect={() => {
             if (rtcRef.current?.getRole() === 'guest') {
