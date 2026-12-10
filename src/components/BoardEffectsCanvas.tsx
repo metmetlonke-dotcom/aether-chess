@@ -83,7 +83,7 @@ function squareToBoardCoords(
   };
 }
 
-export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
+export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = React.memo(({
   trigger,
   orientation,
   animationsEnabled,
@@ -441,10 +441,16 @@ export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
           ctx.arc(ring.x, ring.y, currentR * 1.15, 0, Math.PI * 2);
           ctx.fill();
 
-          // Outer glow ring
+          // Outer layered aura (replaces expensive shadowBlur for 60 FPS)
+          ctx.globalAlpha = alpha * 0.24;
+          ctx.strokeStyle = ring.color;
+          ctx.lineWidth = ring.lineWidth * 3.4 * (1 - progress * 0.35);
+          ctx.beginPath();
+          ctx.arc(ring.x, ring.y, currentR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Primary energy ring
           ctx.globalAlpha = alpha;
-          ctx.shadowColor = ring.color;
-          ctx.shadowBlur = 18;
           ctx.strokeStyle = ring.color;
           ctx.lineWidth = ring.lineWidth * (1 - progress * 0.45);
           ctx.beginPath();
@@ -452,9 +458,8 @@ export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
           ctx.stroke();
 
           // Crisp luminous inner highlight rim
-          ctx.shadowBlur = 6;
           ctx.strokeStyle = ring.innerColor;
-          ctx.lineWidth = Math.max(0.8, ring.lineWidth * 0.4);
+          ctx.lineWidth = Math.max(0.8, ring.lineWidth * 0.42);
           ctx.beginPath();
           ctx.arc(ring.x, ring.y, currentR, 0, Math.PI * 2);
           ctx.stroke();
@@ -481,18 +486,18 @@ export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
 
           if (p.kind === 'smoke') {
             const radius = p.size * (1 + progress * 1.8);
-            const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-            g.addColorStop(0, `${p.color}88`);
-            g.addColorStop(1, `${p.color}00`);
-            ctx.fillStyle = g;
+            ctx.globalAlpha = alpha * 0.28;
+            ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = alpha * 0.55;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius * 0.52, 0, Math.PI * 2);
             ctx.fill();
           } else if (p.kind === 'shard') {
             ctx.translate(p.x, p.y);
             ctx.rotate(p.rotation);
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 8;
             ctx.fillStyle = p.color;
             ctx.beginPath();
             ctx.moveTo(-p.size, -p.size * 0.6);
@@ -501,11 +506,15 @@ export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
             ctx.closePath();
             ctx.fill();
           } else {
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 10;
+            const r = p.size * (1 - progress * 0.4);
+            ctx.globalAlpha = alpha * 0.25;
             ctx.fillStyle = p.color;
             ctx.beginPath();
-            ctx.arc(p.x, p.y, p.size * (1 - progress * 0.4), 0, Math.PI * 2);
+            ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -537,4 +546,4 @@ export const BoardEffectsCanvas: React.FC<BoardEffectsCanvasProps> = ({
       aria-hidden="true"
     />
   );
-};
+});

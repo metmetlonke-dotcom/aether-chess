@@ -89,7 +89,7 @@ function getPalette(color: PieceColor, style: PieceStyleId): Palette {
       };
 }
 
-export const ChessPieceSvg: React.FC<ChessPieceProps> = ({
+export const ChessPieceSvg: React.FC<ChessPieceProps> = React.memo(({
   piece,
   color,
   style = 'cinematic',
@@ -104,7 +104,6 @@ export const ChessPieceSvg: React.FC<ChessPieceProps> = ({
       <svg
         viewBox="0 0 45 45"
         className={className}
-        style={{ filter: `drop-shadow(0 3px 5px ${pal.glow})` }}
         aria-hidden="true"
       >
         <g
@@ -169,7 +168,6 @@ export const ChessPieceSvg: React.FC<ChessPieceProps> = ({
     <svg
       viewBox="0 0 45 45"
       className={className}
-      style={{ filter: `drop-shadow(0 4px 7px ${pal.glow})` }}
       aria-hidden="true"
     >
       <defs>
@@ -265,4 +263,4 @@ export const ChessPieceSvg: React.FC<ChessPieceProps> = ({
       </g>
     </svg>
   );
-};
+});

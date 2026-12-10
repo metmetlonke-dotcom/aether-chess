@@ -1,13 +1,71 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Wifi, WifiOff } from 'lucide-react';
 import { ChessPieceSvg } from '../engine/pieces';
 import type { ConnectionState, PieceColor, PieceStyleId, PieceType } from '../types/chess';
 import { formatClockMs } from '../utils/clock';
 
+interface LiveClockProps {
+  baseMs: number;
+  syncedAtPerf: number;
+  running: boolean;
+  isActiveTurn: boolean;
+  isGameEnded: boolean;
+}
+
+const LiveClock: React.FC<LiveClockProps> = React.memo(({
+  baseMs,
+  syncedAtPerf,
+  running,
+  isActiveTurn,
+  isGameEnded,
+}) => {
+  const [tickNow, setTickNow] = useState<number>(() => syncedAtPerf);
+
+  const shouldCount = running && isActiveTurn && !isGameEnded && syncedAtPerf > 0;
+
+  useEffect(() => {
+    if (!shouldCount) return;
+
+    const remainingEstimate = Math.max(0, baseMs - (performance.now() - syncedAtPerf));
+    const intervalMs = remainingEstimate <= 12_000 ? 100 : 250;
+
+    const id = window.setInterval(() => {
+      setTickNow(performance.now());
+    }, intervalMs);
+
+    return () => window.clearInterval(id);
+  }, [shouldCount, baseMs, syncedAtPerf]);
+
+  const displayMs = shouldCount
+    ? Math.max(0, baseMs - Math.max(0, tickNow - syncedAtPerf))
+    : baseMs;
+
+  const lowTime = displayMs <= 20_000 && displayMs > 0;
+  const expired = displayMs <= 0;
+
+  return (
+    <div
+      className={`font-mono-num shrink-0 rounded-lg border px-3 py-1.5 text-base font-bold tracking-tight transition-colors sm:text-lg ${
+        expired
+          ? 'border-rose-500/50 bg-rose-950/60 text-rose-300'
+          : isActiveTurn && !isGameEnded
+            ? lowTime
+              ? 'border-rose-400/60 bg-rose-950/50 text-rose-200'
+              : 'border-emerald-400/50 bg-emerald-950/45 text-emerald-200'
+            : 'border-slate-700/60 bg-slate-900/70 text-slate-400'
+      }`}
+    >
+      {formatClockMs(displayMs)}
+    </div>
+  );
+});
+
 interface PlayerBarProps {
   label: string;
   color: PieceColor;
   clockMs: number;
+  clockSyncedAtPerf?: number;
+  clockRunning?: boolean;
   isActiveTurn: boolean;
   isGameEnded: boolean;
   capturedPieces: PieceType[];
@@ -19,10 +77,12 @@ interface PlayerBarProps {
   fullscreen?: boolean;
 }
 
-export const PlayerBar: React.FC<PlayerBarProps> = ({
+export const PlayerBar: React.FC<PlayerBarProps> = React.memo(({
   label,
   color,
   clockMs,
+  clockSyncedAtPerf = 0,
+  clockRunning = false,
   isActiveTurn,
   isGameEnded,
   capturedPieces,
@@ -33,13 +93,11 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   isOpponent = false,
   fullscreen = false,
 }) => {
-  const lowTime = clockMs <= 20_000 && clockMs > 0;
-  const expired = clockMs <= 0;
   const capturedColor: PieceColor = color === 'w' ? 'b' : 'w';
 
   return (
     <div
-      className={`mx-auto flex w-full items-center justify-between gap-3 rounded-xl px-3.5 transition-all duration-200 ${
+      className={`mx-auto flex w-full items-center justify-between gap-3 rounded-xl px-3.5 transition-colors duration-200 ${
         fullscreen
           ? 'max-w-[min(96vw,74dvh)] py-1.5 sm:max-w-[min(80dvh,90vw)]'
           : 'max-w-[min(88vw,560px)] py-2.5 sm:max-w-[min(74vh,590px)]'
@@ -114,20 +172,13 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
         </div>
       </div>
 
-      {/* Synchronized Digital Clock */}
-      <div
-        className={`font-mono-num shrink-0 rounded-lg border px-3 py-1.5 text-base font-bold tracking-tight transition-all sm:text-lg ${
-          expired
-            ? 'border-rose-500/50 bg-rose-950/60 text-rose-300'
-            : isActiveTurn && !isGameEnded
-              ? lowTime
-                ? 'border-rose-400/60 bg-rose-950/50 text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.3)]'
-                : 'border-emerald-400/50 bg-emerald-950/45 text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.22)]'
-              : 'border-slate-700/60 bg-slate-900/70 text-slate-400'
-        }`}
-      >
-        {formatClockMs(clockMs)}
-      </div>
+      <LiveClock
+        baseMs={clockMs}
+        syncedAtPerf={clockSyncedAtPerf}
+        running={clockRunning}
+        isActiveTurn={isActiveTurn}
+        isGameEnded={isGameEnded}
+      />
     </div>
   );
-};
+});

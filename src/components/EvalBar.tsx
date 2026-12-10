@@ -9,7 +9,7 @@ interface EvalBarProps {
   isAnalyzing: boolean;
 }
 
-export const EvalBar: React.FC<EvalBarProps> = ({
+export const EvalBar: React.FC<EvalBarProps> = React.memo(({
   evalScore,
   orientation,
   enabled,
@@ -58,4 +58,4 @@ export const EvalBar: React.FC<EvalBarProps> = ({
       </span>
     </div>
   );
-};
+});

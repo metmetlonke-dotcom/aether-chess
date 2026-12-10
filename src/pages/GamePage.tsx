@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Activity,
   Award,
@@ -50,6 +50,8 @@ interface GamePageProps {
   moves: MoveRecord[];
   whiteMs: number;
   blackMs: number;
+  clockRunning: boolean;
+  clockSyncedAtPerf: number;
   activeColor: PieceColor;
   result: GameResult | null;
   drawOfferFrom: PieceColor | null;
@@ -87,6 +89,8 @@ export const GamePage: React.FC<GamePageProps> = ({
   moves,
   whiteMs,
   blackMs,
+  clockRunning,
+  clockSyncedAtPerf,
   activeColor,
   result,
   drawOfferFrom,
@@ -182,6 +186,14 @@ export const GamePage: React.FC<GamePageProps> = ({
     return `${result.winner === 'w' ? 'White' : 'Black'} Wins • ${result.reason.replace(/-/g, ' ')}`;
   }, [result]);
 
+  const handleBoardMove = useCallback(
+    (from: string, to: string, promo?: PieceType) => {
+      setInspectPly(null);
+      return onMove(from, to, promo);
+    },
+    [onMove]
+  );
+
   const bestMoveHint =
     mode === 'local' &&
     settings.engineEnabled &&
@@ -266,6 +278,8 @@ export const GamePage: React.FC<GamePageProps> = ({
           label={topColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
           color={topColor}
           clockMs={topColor === 'w' ? whiteMs : blackMs}
+          clockSyncedAtPerf={clockSyncedAtPerf}
+          clockRunning={clockRunning}
           isActiveTurn={activeColor === topColor}
           isGameEnded={Boolean(result)}
           capturedPieces={topColor === 'w' ? capturedByWhite : capturedByBlack}
@@ -287,16 +301,15 @@ export const GamePage: React.FC<GamePageProps> = ({
           fullscreen
           settings={settings}
           effectTrigger={effectTrigger}
-          onMove={(from, to, promo) => {
-            setInspectPly(null);
-            return onMove(from, to, promo);
-          }}
+          onMove={handleBoardMove}
         />
 
         <PlayerBar
           label={bottomColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
           color={bottomColor}
           clockMs={bottomColor === 'w' ? whiteMs : blackMs}
+          clockSyncedAtPerf={clockSyncedAtPerf}
+          clockRunning={clockRunning}
           isActiveTurn={activeColor === bottomColor}
           isGameEnded={Boolean(result)}
           capturedPieces={bottomColor === 'w' ? capturedByWhite : capturedByBlack}
@@ -360,6 +373,8 @@ export const GamePage: React.FC<GamePageProps> = ({
             label={topColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
             color={topColor}
             clockMs={topColor === 'w' ? whiteMs : blackMs}
+            clockSyncedAtPerf={clockSyncedAtPerf}
+            clockRunning={clockRunning}
             isActiveTurn={activeColor === topColor}
             isGameEnded={Boolean(result)}
             capturedPieces={topColor === 'w' ? capturedByWhite : capturedByBlack}
@@ -379,16 +394,15 @@ export const GamePage: React.FC<GamePageProps> = ({
             bestMoveHint={bestMoveHint}
             settings={settings}
             effectTrigger={effectTrigger}
-            onMove={(from, to, promo) => {
-              setInspectPly(null);
-              return onMove(from, to, promo);
-            }}
+            onMove={handleBoardMove}
           />
 
           <PlayerBar
             label={bottomColor === 'w' ? `${whiteName} (White)` : `${blackName} (Black)`}
             color={bottomColor}
             clockMs={bottomColor === 'w' ? whiteMs : blackMs}
+            clockSyncedAtPerf={clockSyncedAtPerf}
+            clockRunning={clockRunning}
             isActiveTurn={activeColor === bottomColor}
             isGameEnded={Boolean(result)}
             capturedPieces={bottomColor === 'w' ? capturedByWhite : capturedByBlack}

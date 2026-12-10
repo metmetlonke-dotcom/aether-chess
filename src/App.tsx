@@ -97,6 +97,7 @@ export function App() {
   const [blackMs, setBlackMs] = useState(10 * 60 * 1000);
   const [activeColor, setActiveColor] = useState<PieceColor>('w');
   const [clockRunning, setClockRunning] = useState(false);
+  const [clockSyncedAtPerf, setClockSyncedAtPerf] = useState<number>(0);
   const [startedAt, setStartedAt] = useState<number>(() => Date.now());
   const [result, setResult] = useState<GameResult | null>(null);
   const [drawOfferFrom, setDrawOfferFrom] = useState<PieceColor | null>(null);
@@ -327,65 +328,54 @@ export function App() {
     [getWhiteAndBlackNames]
   );
 
-  // Synchronized Timestamp Clock Loop
+  // Single-shot timeout timer (zero 10Hz React re-renders during normal play)
   useEffect(() => {
     if (!clockRunning || result) return;
 
-    const interval = window.setInterval(() => {
+    const currentActive = activeColor;
+    const baseMs = currentActive === 'w' ? whiteMs : blackMs;
+    const elapsedSinceSync = clockSyncedAtPerf > 0 ? Math.max(0, performance.now() - clockSyncedAtPerf) : 0;
+    const remainingMs = Math.max(0, baseMs - elapsedSinceSync);
+
+    const timerId = window.setTimeout(() => {
       if (!clockRunningRef.current || resultRef.current) return;
-      const now = performance.now();
-      const elapsed = now - turnStartPerfRef.current;
-      turnStartPerfRef.current = now;
+      const loser = activeColorRef.current;
+      const canClaim =
+        modeRef.current === 'local' ||
+        playerColorRef.current === loser ||
+        rtcRef.current?.getRole() === 'host';
 
-      if (activeColorRef.current === 'w') {
-        const nextW = Math.max(0, whiteMsRef.current - elapsed);
-        whiteMsRef.current = nextW;
-        setWhiteMs(nextW);
+      if (!canClaim) return;
 
-        if (nextW <= 0) {
-          if (
-            modeRef.current === 'local' ||
-            playerColorRef.current === 'w' ||
-            rtcRef.current?.getRole() === 'host'
-          ) {
-            finalizeGame('b', 'timeout');
-            if (modeRef.current === 'online') {
-              rtcRef.current?.send({
-                type: 'TIMEOUT',
-                loserColor: 'w',
-                whiteMs: 0,
-                blackMs: blackMsRef.current,
-              });
-            }
-          }
+      if (loser === 'w') {
+        whiteMsRef.current = 0;
+        setWhiteMs(0);
+        finalizeGame('b', 'timeout');
+        if (modeRef.current === 'online') {
+          rtcRef.current?.send({
+            type: 'TIMEOUT',
+            loserColor: 'w',
+            whiteMs: 0,
+            blackMs: blackMsRef.current,
+          });
         }
       } else {
-        const nextB = Math.max(0, blackMsRef.current - elapsed);
-        blackMsRef.current = nextB;
-        setBlackMs(nextB);
-
-        if (nextB <= 0) {
-          if (
-            modeRef.current === 'local' ||
-            playerColorRef.current === 'b' ||
-            rtcRef.current?.getRole() === 'host'
-          ) {
-            finalizeGame('w', 'timeout');
-            if (modeRef.current === 'online') {
-              rtcRef.current?.send({
-                type: 'TIMEOUT',
-                loserColor: 'b',
-                whiteMs: whiteMsRef.current,
-                blackMs: 0,
-              });
-            }
-          }
+        blackMsRef.current = 0;
+        setBlackMs(0);
+        finalizeGame('w', 'timeout');
+        if (modeRef.current === 'online') {
+          rtcRef.current?.send({
+            type: 'TIMEOUT',
+            loserColor: 'b',
+            whiteMs: whiteMsRef.current,
+            blackMs: 0,
+          });
         }
       }
-    }, 100);
+    }, remainingMs + 25);
 
-    return () => window.clearInterval(interval);
-  }, [clockRunning, result, finalizeGame]);
+    return () => window.clearTimeout(timerId);
+  }, [clockRunning, activeColor, whiteMs, blackMs, clockSyncedAtPerf, result, finalizeGame]);
 
   const buildSyncedSnapshot = useCallback((): SyncedGameState => {
     return {
@@ -423,7 +413,8 @@ export function App() {
     blackMsRef.current = state.blackMs;
     activeColorRef.current = state.activeColor;
     clockRunningRef.current = state.clockRunning;
-    turnStartPerfRef.current = performance.now();
+    const nowPerf = performance.now();
+    turnStartPerfRef.current = nowPerf;
     resultRef.current = state.result;
 
     setRoomCode(state.roomCode);
@@ -438,6 +429,7 @@ export function App() {
     setBlackMs(state.blackMs);
     setActiveColor(state.activeColor);
     setClockRunning(state.clockRunning);
+    setClockSyncedAtPerf(nowPerf);
     setStartedAt(state.startedAt);
     setResult(state.result);
     setDrawOfferFrom(state.drawOfferFrom);
@@ -454,7 +446,8 @@ export function App() {
       blackMsRef.current = initialMs;
       activeColorRef.current = 'w';
       clockRunningRef.current = false;
-      turnStartPerfRef.current = performance.now();
+      const nowPerf = performance.now();
+      turnStartPerfRef.current = nowPerf;
       resultRef.current = null;
 
       setConfig(nextConfig);
@@ -466,6 +459,7 @@ export function App() {
       setBlackMs(initialMs);
       setActiveColor('w');
       setClockRunning(false);
+      setClockSyncedAtPerf(nowPerf);
       setStartedAt(Date.now());
       setResult(null);
       setDrawOfferFrom(null);
@@ -544,9 +538,11 @@ export function App() {
       activeColorRef.current = nextTurn;
       setActiveColor(nextTurn);
 
-      turnStartPerfRef.current = performance.now();
+      const nowPerf = performance.now();
+      turnStartPerfRef.current = nowPerf;
       clockRunningRef.current = true;
       setClockRunning(true);
+      setClockSyncedAtPerf(nowPerf);
       setDrawOfferFrom(null);
 
       playSoundAndTriggerEffect(remoteMove);
@@ -753,112 +749,112 @@ export function App() {
     soundManager.play('start');
   };
 
-  const handleLocalOrOnlineMove = (
-    from: string,
-    to: string,
-    promotion?: PieceType
-  ): boolean => {
-    if (resultRef.current) return false;
+  const handleLocalOrOnlineMove = useCallback(
+    (from: string, to: string, promotion?: PieceType): boolean => {
+      if (resultRef.current) return false;
 
-    const turn = chessRef.current.turn() as PieceColor;
-    if (modeRef.current === 'online' && turn !== playerColorRef.current) {
-      return false;
-    }
+      const turn = chessRef.current.turn() as PieceColor;
+      if (modeRef.current === 'online' && turn !== playerColorRef.current) {
+        return false;
+      }
 
-    const fenBefore = chessRef.current.fen();
-    let verboseMove;
-    try {
-      verboseMove = chessRef.current.move({ from, to, promotion });
-    } catch {
-      return false;
-    }
-    if (!verboseMove) return false;
+      const fenBefore = chessRef.current.fen();
+      let verboseMove;
+      try {
+        verboseMove = chessRef.current.move({ from, to, promotion });
+      } catch {
+        return false;
+      }
+      if (!verboseMove) return false;
 
-    const nowPerf = performance.now();
-    const elapsedMs = clockRunningRef.current
-      ? Math.max(0, nowPerf - turnStartPerfRef.current)
-      : 0;
-    const incMs = configRef.current.incrementSeconds * 1000;
+      const nowPerf = performance.now();
+      const elapsedMs = clockRunningRef.current
+        ? Math.max(0, nowPerf - turnStartPerfRef.current)
+        : 0;
+      const incMs = configRef.current.incrementSeconds * 1000;
 
-    let nextWhiteMs = whiteMsRef.current;
-    let nextBlackMs = blackMsRef.current;
-    if (turn === 'w') {
-      nextWhiteMs = Math.max(0, nextWhiteMs - elapsedMs) + (movesRef.current.length > 0 ? incMs : 0);
-    } else {
-      nextBlackMs = Math.max(0, nextBlackMs - elapsedMs) + incMs;
-    }
+      let nextWhiteMs = whiteMsRef.current;
+      let nextBlackMs = blackMsRef.current;
+      if (turn === 'w') {
+        nextWhiteMs = Math.max(0, nextWhiteMs - elapsedMs) + (movesRef.current.length > 0 ? incMs : 0);
+      } else {
+        nextBlackMs = Math.max(0, nextBlackMs - elapsedMs) + incMs;
+      }
 
-    whiteMsRef.current = nextWhiteMs;
-    blackMsRef.current = nextBlackMs;
-    setWhiteMs(nextWhiteMs);
-    setBlackMs(nextBlackMs);
+      whiteMsRef.current = nextWhiteMs;
+      blackMsRef.current = nextBlackMs;
+      setWhiteMs(nextWhiteMs);
+      setBlackMs(nextBlackMs);
 
-    const fenAfter = chessRef.current.fen();
-    const drama = detectMoveDrama(
-      chessRef.current,
-      verboseMove.piece as PieceType,
-      verboseMove.captured as PieceType | undefined,
-      verboseMove.promotion as PieceType | undefined,
-      verboseMove.to,
-      turn
-    );
+      const fenAfter = chessRef.current.fen();
+      const drama = detectMoveDrama(
+        chessRef.current,
+        verboseMove.piece as PieceType,
+        verboseMove.captured as PieceType | undefined,
+        verboseMove.promotion as PieceType | undefined,
+        verboseMove.to,
+        turn
+      );
 
-    const record: MoveRecord = {
-      index: movesRef.current.length,
-      moveNumber: Math.floor(movesRef.current.length / 2) + 1,
-      color: turn,
-      from: verboseMove.from,
-      to: verboseMove.to,
-      san: verboseMove.san,
-      uci: `${verboseMove.from}${verboseMove.to}${verboseMove.promotion ?? ''}`,
-      piece: verboseMove.piece as PieceType,
-      captured: verboseMove.captured as PieceType | undefined,
-      promotion: verboseMove.promotion as PieceType | undefined,
-      flags: verboseMove.flags,
-      fenBefore,
-      fenAfter,
-      isCheck: chessRef.current.inCheck(),
-      isCheckmate: chessRef.current.isCheckmate(),
-      isCastling: verboseMove.flags.includes('k') || verboseMove.flags.includes('q'),
-      isEnPassant: verboseMove.flags.includes('e'),
-      isQueenSacrifice: drama.isQueenSacrifice,
-      isImportantCapture: drama.isImportantCapture,
-      elapsedMs,
-      whiteMsAfter: nextWhiteMs,
-      blackMsAfter: nextBlackMs,
-    };
+      const record: MoveRecord = {
+        index: movesRef.current.length,
+        moveNumber: Math.floor(movesRef.current.length / 2) + 1,
+        color: turn,
+        from: verboseMove.from,
+        to: verboseMove.to,
+        san: verboseMove.san,
+        uci: `${verboseMove.from}${verboseMove.to}${verboseMove.promotion ?? ''}`,
+        piece: verboseMove.piece as PieceType,
+        captured: verboseMove.captured as PieceType | undefined,
+        promotion: verboseMove.promotion as PieceType | undefined,
+        flags: verboseMove.flags,
+        fenBefore,
+        fenAfter,
+        isCheck: chessRef.current.inCheck(),
+        isCheckmate: chessRef.current.isCheckmate(),
+        isCastling: verboseMove.flags.includes('k') || verboseMove.flags.includes('q'),
+        isEnPassant: verboseMove.flags.includes('e'),
+        isQueenSacrifice: drama.isQueenSacrifice,
+        isImportantCapture: drama.isImportantCapture,
+        elapsedMs,
+        whiteMsAfter: nextWhiteMs,
+        blackMsAfter: nextBlackMs,
+      };
 
-    const nextMoves = [...movesRef.current, record];
-    movesRef.current = nextMoves;
-    setMoves(nextMoves);
-    setFen(fenAfter);
+      const nextMoves = [...movesRef.current, record];
+      movesRef.current = nextMoves;
+      setMoves(nextMoves);
+      setFen(fenAfter);
 
-    const nextTurn = chessRef.current.turn() as PieceColor;
-    activeColorRef.current = nextTurn;
-    setActiveColor(nextTurn);
+      const nextTurn = chessRef.current.turn() as PieceColor;
+      activeColorRef.current = nextTurn;
+      setActiveColor(nextTurn);
 
-    turnStartPerfRef.current = performance.now();
-    clockRunningRef.current = true;
-    setClockRunning(true);
-    setDrawOfferFrom(null);
+      turnStartPerfRef.current = nowPerf;
+      clockRunningRef.current = true;
+      setClockRunning(true);
+      setClockSyncedAtPerf(nowPerf);
+      setDrawOfferFrom(null);
 
-    playSoundAndTriggerEffect(record);
+      playSoundAndTriggerEffect(record);
 
-    if (modeRef.current === 'online') {
-      rtcRef.current?.send({
-        type: 'MOVE',
-        move: record,
-        emittedAtEpoch: Date.now(),
-      });
-    }
+      if (modeRef.current === 'online') {
+        rtcRef.current?.send({
+          type: 'MOVE',
+          move: record,
+          emittedAtEpoch: Date.now(),
+        });
+      }
 
-    const terminal = detectTerminalChessState(chessRef.current);
-    if (terminal?.ended) {
-      finalizeGame(terminal.winner, terminal.reason);
-    }
+      const terminal = detectTerminalChessState(chessRef.current);
+      if (terminal?.ended) {
+        finalizeGame(terminal.winner, terminal.reason);
+      }
 
-    return true;
-  };
+      return true;
+    },
+    [finalizeGame, playSoundAndTriggerEffect]
+  );
 
   const handleLeaveOrCancel = () => {
     if (mode === 'online') {
@@ -1034,6 +1030,8 @@ export function App() {
           moves={moves}
           whiteMs={whiteMs}
           blackMs={blackMs}
+          clockRunning={clockRunning}
+          clockSyncedAtPerf={clockSyncedAtPerf}
           activeColor={activeColor}
           result={result}
           drawOfferFrom={drawOfferFrom}

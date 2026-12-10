@@ -78,17 +78,15 @@
   animation: pulseRing 2.2s infinite;
 }
 
-/* Glass panel utility */
+/* Glass panel utility (compositor-friendly without live multi-layer backdrop blur stalls) */
 .glass-panel {
-  background: linear-gradient(155deg, rgba(11, 16, 26, 0.88), rgba(6, 10, 17, 0.94));
-  border: 1px solid rgba(148, 163, 184, 0.12);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(14px);
+  background: linear-gradient(155deg, rgba(10, 15, 24, 0.92), rgba(5, 9, 15, 0.96));
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .glass-panel-accent {
-  background: linear-gradient(155deg, rgba(8, 22, 24, 0.88), rgba(5, 10, 16, 0.95));
-  border: 1px solid rgba(16, 185, 129, 0.24);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(16, 185, 129, 0.08);
-  backdrop-filter: blur(16px);
+  background: linear-gradient(155deg, rgba(8, 22, 24, 0.93), rgba(5, 10, 16, 0.97));
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6), 0 0 24px rgba(16, 185, 129, 0.08);
 }

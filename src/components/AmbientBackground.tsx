@@ -29,7 +29,7 @@ const COLORS = [
   'rgba(226, 232, 240, ', // crisp white mote
 ];
 
-export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
+export const AmbientBackground: React.FC<AmbientBackgroundProps> = React.memo(({
   animationsEnabled,
   intensity,
 }) => {
@@ -59,13 +59,13 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
     const isMobile = width < 768;
 
     const baseCount =
-      intensity === 'low' ? 18 : intensity === 'medium' ? 34 : 52;
-    const particleCount = isMobile ? Math.round(baseCount * 0.6) : baseCount;
+      intensity === 'low' ? 14 : intensity === 'medium' ? 24 : 36;
+    const particleCount = isMobile ? Math.round(baseCount * 0.55) : baseCount;
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -155,14 +155,11 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
         ctx.lineTo(px, py);
         ctx.stroke();
 
-        // Outer soft glow for brighter particles
+        // Soft outer halo for brighter particles (zero allocation)
         if (p.bright) {
-          const glow = ctx.createRadialGradient(px, py, 0, px, py, p.radius * 5.5);
-          glow.addColorStop(0, `${p.color}${alpha * 0.65})`);
-          glow.addColorStop(1, `${p.color}0)`);
-          ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(px, py, p.radius * 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = `${p.color}${alpha * 0.16})`;
+          ctx.arc(px, py, p.radius * 4.2, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -201,15 +198,15 @@ export const AmbientBackground: React.FC<AmbientBackgroundProps> = ({
             'radial-gradient(circle at 84% 78%, rgba(8, 145, 178, 0.16) 0%, rgba(15, 23, 42, 0.08) 42%, transparent 72%)',
         }}
       />
-      {/* Subtle central stage illumination behind board */}
+      {/* Subtle central stage illumination behind board (pure gradient, no blur filter) */}
       <div
-        className="absolute left-1/2 top-1/2 h-[72vmin] w-[72vmin] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-45 blur-3xl"
+        className="absolute left-1/2 top-1/2 h-[72vmin] w-[72vmin] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-55"
         style={{
           background:
-            'radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(14, 165, 233, 0.07) 48%, transparent 75%)',
+            'radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(14, 165, 233, 0.06) 45%, transparent 72%)',
         }}
       />
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
     </div>
   );
-};
+});

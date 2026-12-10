@@ -28,8 +28,6 @@ interface DragState {
   from: Square;
   piece: PieceType;
   color: PieceColor;
-  clientX: number;
-  clientY: number;
   boardRect: DOMRect;
   movedEnough: boolean;
   startX: number;
@@ -39,7 +37,7 @@ interface DragState {
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
 
-export const ChessBoard: React.FC<ChessBoardProps> = ({
+export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
   fen,
   orientation,
   interactive,
@@ -52,6 +50,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   onMove,
 }) => {
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const dragFloatingRef = useRef<HTMLDivElement | null>(null);
+  const dragPosRef = useRef({ x: 0, y: 0 });
   const suppressNextClickRef = useRef(false);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<{
@@ -165,12 +165,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     const rect = boardRef.current?.getBoundingClientRect();
     if (!rect) return;
 
+    dragPosRef.current = { x: e.clientX, y: e.clientY };
     setDragState({
       from: sq,
       piece: piece.type,
       color: piece.color,
-      clientX: e.clientX,
-      clientY: e.clientY,
       startX: e.clientX,
       startY: e.clientY,
       boardRect: rect,
@@ -180,22 +179,23 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!dragState) return;
+    dragPosRef.current = { x: e.clientX, y: e.clientY };
+
+    if (dragState.movedEnough) {
+      if (dragFloatingRef.current) {
+        const halfW = dragState.boardRect.width / 16;
+        const halfH = dragState.boardRect.height / 16;
+        dragFloatingRef.current.style.transform = `translate3d(${e.clientX - halfW}px, ${e.clientY - halfH}px, 0) scale(1.12)`;
+      }
+      return;
+    }
+
     const dist = Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY);
-    const nowMoved = dragState.movedEnough || dist > 6;
-    if (nowMoved && !dragState.movedEnough) {
+    if (dist > 6) {
       setSelectedSquare(dragState.from);
       boardRef.current?.setPointerCapture?.(e.pointerId);
+      setDragState((prev) => (prev ? { ...prev, movedEnough: true } : null));
     }
-    setDragState((prev) =>
-      prev
-        ? {
-            ...prev,
-            clientX: e.clientX,
-            clientY: e.clientY,
-            movedEnough: nowMoved,
-          }
-        : null
-    );
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
@@ -270,6 +270,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => setDragState(null)}
+          style={{ contain: 'layout style paint' }}
           className="relative grid h-full w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-[10px] touch-none"
         >
           {displayRows.map((rIdx, visualRow) =>
@@ -434,16 +435,21 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         </div>
       </div>
 
-      {/* Floating dragged piece */}
+      {/* Floating dragged piece (GPU-composited transform, zero re-render on move) */}
       {dragState?.movedEnough && (
         <div
-          className="pointer-events-none fixed z-50"
+          ref={(el) => {
+            dragFloatingRef.current = el;
+            if (el) {
+              const halfW = dragState.boardRect.width / 16;
+              const halfH = dragState.boardRect.height / 16;
+              el.style.transform = `translate3d(${dragPosRef.current.x - halfW}px, ${dragPosRef.current.y - halfH}px, 0) scale(1.12)`;
+            }
+          }}
+          className="pointer-events-none fixed left-0 top-0 z-50 will-change-transform"
           style={{
             width: dragState.boardRect.width / 8,
             height: dragState.boardRect.height / 8,
-            left: dragState.clientX - dragState.boardRect.width / 16,
-            top: dragState.clientY - dragState.boardRect.height / 16,
-            transform: 'scale(1.12)',
           }}
         >
           <ChessPieceSvg
@@ -493,4 +499,4 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       )}
     </div>
   );
-};
+});

@@ -14,7 +14,7 @@ const BADGE_STYLE: Partial<Record<MoveClassification, { text: string; cls: strin
   blunder: { text: '??', cls: 'text-rose-400' },
 };
 
-export const MoveList: React.FC<MoveListProps> = ({
+export const MoveList: React.FC<MoveListProps> = React.memo(({
   moves,
   activePly,
   onSelectPly,
@@ -90,4 +90,4 @@ export const MoveList: React.FC<MoveListProps> = ({
       )}
     </div>
   );
-};
+});
